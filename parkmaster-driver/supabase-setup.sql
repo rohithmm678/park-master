@@ -1,12 +1,13 @@
 -- ============================================================
--- ParkMaster Supabase Setup (Tables, Realtime & Atomic RPCs)
+-- ParkMaster Production Supabase Setup & Migration
 -- Run this entire script once in Supabase -> SQL Editor -> Run
+-- Safe to run on an existing ParkMaster database or a fresh one.
 -- ============================================================
 
 -- 1. Tables
 create table if not exists public.app_meta (
   key text primary key,
-  revenue integer not null default 1450,
+  revenue integer not null default 0,
   active_lot_id text not null default 'lot-1'
 );
 
@@ -24,6 +25,8 @@ create table if not exists public.slots (
   slot_order integer not null,
   status text not null default 'available' check (status in ('available', 'reserved', 'occupied', 'maintenance')),
   vehicle text,
+  driver_name text,
+  driver_phone text,
   hours integer not null default 0,
   check_in text,
   pass_id text,
@@ -35,13 +38,21 @@ create table if not exists public.transactions (
   id text primary key,
   lot_id text not null references public.lots(id) on delete cascade,
   vehicle text not null,
+  driver_name text,
+  driver_phone text,
   slot_code text not null,
   amount integer not null,
   tx_time text not null,
   created_at timestamptz not null default now()
 );
 
--- 2. Enable Row Level Security (read-only for clients; writes happen via atomic RPCs)
+-- Add new columns if upgrading from an earlier schema
+alter table public.slots add column if not exists driver_name text;
+alter table public.slots add column if not exists driver_phone text;
+alter table public.transactions add column if not exists driver_name text;
+alter table public.transactions add column if not exists driver_phone text;
+
+-- 2. Enable Row Level Security (reads via server proxy; writes via atomic RPCs)
 alter table public.app_meta enable row level security;
 alter table public.lots enable row level security;
 alter table public.slots enable row level security;
@@ -59,90 +70,60 @@ create policy "Public read slots" on public.slots for select to anon, authentica
 drop policy if exists "Public read transactions" on public.transactions;
 create policy "Public read transactions" on public.transactions for select to anon, authenticated using (true);
 
--- 3. Enable Realtime broadcasts on all 4 tables
-alter table public.app_meta replica identity full;
-alter table public.lots replica identity full;
-alter table public.slots replica identity full;
-alter table public.transactions replica identity full;
+-- 3. Remove legacy demo seed rows & demo reset RPC
+delete from public.transactions where id in ('TX-101', 'TX-102');
 
+update public.slots
+set status = 'available',
+    vehicle = null,
+    driver_name = null,
+    driver_phone = null,
+    hours = 0,
+    check_in = null,
+    pass_id = null
+where pass_id in ('OWNER-SEED-1', 'OWNER-SEED-2')
+   or (id = 'lot-1::A-12' and status = 'maintenance' and vehicle is null);
+
+update public.app_meta
+set revenue = coalesce((select sum(amount) from public.transactions), 0)
+where key = 'singleton';
+
+drop function if exists public.reset_demo();
+drop function if exists public.book_slot(text, text, text, integer, text, text);
+
+-- 4. Initialize clean default lot if database is empty
 do $$
-begin
-  if not exists (
-    select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'app_meta'
-  ) then
-    alter publication supabase_realtime add table public.app_meta;
-  end if;
-  if not exists (
-    select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'lots'
-  ) then
-    alter publication supabase_realtime add table public.lots;
-  end if;
-  if not exists (
-    select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'slots'
-  ) then
-    alter publication supabase_realtime add table public.slots;
-  end if;
-  if not exists (
-    select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'transactions'
-  ) then
-    alter publication supabase_realtime add table public.transactions;
-  end if;
-end $$;
-
--- 4. Seed & Reset RPC
-create or replace function public.reset_demo()
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
 declare
   i integer;
   v_code text;
 begin
-  delete from public.transactions where true;
-  delete from public.slots where true;
-  delete from public.lots where true;
-  delete from public.app_meta where true;
+  if not exists (select 1 from public.app_meta where key = 'singleton') then
+    insert into public.app_meta (key, revenue, active_lot_id)
+    values ('singleton', 0, 'lot-1');
+  end if;
 
-  insert into public.app_meta (key, revenue, active_lot_id)
-  values ('singleton', 1450, 'lot-1');
+  if not exists (select 1 from public.lots) then
+    insert into public.lots (id, name, rate)
+    values ('lot-1', 'Central Tech Park Lot', 50);
 
-  insert into public.lots (id, name, rate)
-  values ('lot-1', 'Central Tech Park Lot', 50);
+    for i in 1..15 loop
+      v_code := 'A-' || lpad(i::text, 2, '0');
+      insert into public.slots (id, lot_id, code, slot_order, status)
+      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'available');
+    end loop;
+  end if;
+end $$;
 
-  for i in 1..15 loop
-    v_code := 'A-' || lpad(i::text, 2, '0');
-    if i = 2 then
-      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, hours, check_in, pass_id)
-      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'occupied', 'KA-03-HB-7741', 2, '07:30 PM', 'OWNER-SEED-1');
-    elsif i = 5 then
-      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, hours, check_in, pass_id)
-      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'reserved', 'KA-51-MN-3310', 3, '09:30 PM', 'OWNER-SEED-2');
-    elsif i = 12 then
-      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, hours, check_in, pass_id)
-      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'maintenance', null, 0, null, null);
-    else
-      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, hours, check_in, pass_id)
-      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'available', null, 0, null, null);
-    end if;
-  end loop;
-
-  insert into public.transactions (id, lot_id, vehicle, slot_code, amount, tx_time)
-  values
-    ('TX-101', 'lot-1', 'KA-05-MJ-4821', 'A-02', 100, '10:30 AM'),
-    ('TX-102', 'lot-1', 'KA-01-EQ-9012', 'A-07', 150, '11:45 AM');
-end;
-$$;
-
--- 5. Atomic Book Slot RPC (Prevents double booking across concurrent users)
+-- 5. Atomic Book Slot RPC
 create or replace function public.book_slot(
   p_lot_id text,
   p_slot_code text,
   p_vehicle text,
   p_hours integer,
   p_status text default 'reserved',
-  p_time_label text default null
+  p_time_label text default null,
+  p_driver_name text default null,
+  p_driver_phone text default null
 )
 returns jsonb
 language plpgsql
@@ -154,6 +135,8 @@ declare
   v_slot record;
   v_pass_id text;
   v_clean_vehicle text;
+  v_clean_name text;
+  v_clean_phone text;
   v_target_status text;
   v_time text;
 begin
@@ -161,6 +144,9 @@ begin
   if v_clean_vehicle = '' then
     raise exception 'Vehicle registration number is required.';
   end if;
+
+  v_clean_name := nullif(left(trim(coalesce(p_driver_name, '')), 60), '');
+  v_clean_phone := nullif(left(trim(coalesce(p_driver_phone, '')), 20), '');
 
   if p_hours is null or p_hours < 1 or p_hours > 24 then
     raise exception 'Duration must be between 1 and 24 hours.';
@@ -178,6 +164,8 @@ begin
   update public.slots
   set status = v_target_status,
       vehicle = left(v_clean_vehicle, 24),
+      driver_name = v_clean_name,
+      driver_phone = v_clean_phone,
       hours = p_hours,
       check_in = v_time,
       pass_id = v_pass_id,
@@ -197,6 +185,8 @@ begin
     'lotName', v_lot.name,
     'slotCode', v_slot.code,
     'vehicle', v_slot.vehicle,
+    'driverName', v_slot.driver_name,
+    'driverPhone', v_slot.driver_phone,
     'hours', v_slot.hours,
     'amount', v_slot.hours * v_lot.rate,
     'status', v_slot.status,
@@ -205,7 +195,57 @@ begin
 end;
 $$;
 
--- 6. Check-In RPC
+-- 6. Find Active Booking by Pass ID or Vehicle Number (Driver Lookup)
+create or replace function public.find_booking(
+  p_query text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_q text;
+  v_q_pass text;
+  v_row record;
+begin
+  v_q := upper(trim(coalesce(p_query, '')));
+  if v_q = '' then
+    raise exception 'Enter your Pass ID or Vehicle Number.';
+  end if;
+
+  v_q_pass := case when left(v_q, 1) = '#' then v_q else '#' || v_q end;
+
+  select s.*, l.name as lot_name, l.rate as lot_rate
+  into v_row
+  from public.slots s
+  join public.lots l on l.id = s.lot_id
+  where s.status in ('reserved', 'occupied')
+    and (upper(coalesce(s.pass_id, '')) = v_q or upper(coalesce(s.pass_id, '')) = v_q_pass or upper(coalesce(s.vehicle, '')) = v_q)
+  order by s.updated_at desc
+  limit 1;
+
+  if not found then
+    raise exception 'No active reservation or parking session found for "%".', v_q;
+  end if;
+
+  return jsonb_build_object(
+    'passId', v_row.pass_id,
+    'lotId', v_row.lot_id,
+    'lotName', v_row.lot_name,
+    'slotCode', v_row.code,
+    'vehicle', v_row.vehicle,
+    'driverName', v_row.driver_name,
+    'driverPhone', v_row.driver_phone,
+    'hours', v_row.hours,
+    'amount', greatest(coalesce(v_row.hours, 1), 1) * v_row.lot_rate,
+    'status', v_row.status,
+    'time', v_row.check_in
+  );
+end;
+$$;
+
+-- 7. Check-In RPC
 create or replace function public.checkin_slot(
   p_lot_id text,
   p_slot_code text,
@@ -240,7 +280,7 @@ begin
 end;
 $$;
 
--- 7. Cancel Booking RPC
+-- 8. Cancel Booking RPC
 create or replace function public.cancel_booking(
   p_lot_id text,
   p_slot_code text,
@@ -258,6 +298,8 @@ begin
   update public.slots
   set status = 'available',
       vehicle = null,
+      driver_name = null,
+      driver_phone = null,
       hours = 0,
       check_in = null,
       pass_id = null,
@@ -274,7 +316,7 @@ begin
 end;
 $$;
 
--- 8. Check-Out & Collect Payment RPC
+-- 9. Check-Out & Collect Payment RPC
 create or replace function public.checkout_slot(
   p_lot_id text,
   p_slot_code text,
@@ -317,11 +359,13 @@ begin
   set revenue = revenue + v_amount
   where key = 'singleton';
 
-  insert into public.transactions (id, lot_id, vehicle, slot_code, amount, tx_time)
+  insert into public.transactions (id, lot_id, vehicle, driver_name, driver_phone, slot_code, amount, tx_time)
   values (
-    'TX-' || floor(100 + random() * 900)::int::text || '-' || floor(random() * 100)::int::text,
+    'TX-' || floor(1000 + random() * 9000)::int::text || '-' || floor(random() * 100)::int::text,
     v_lot.id,
     coalesce(v_slot.vehicle, 'WALK-IN'),
+    v_slot.driver_name,
+    v_slot.driver_phone,
     v_slot.code,
     v_amount,
     v_time
@@ -330,6 +374,8 @@ begin
   update public.slots
   set status = 'available',
       vehicle = null,
+      driver_name = null,
+      driver_phone = null,
       hours = 0,
       check_in = null,
       pass_id = null,
@@ -340,7 +386,7 @@ begin
 end;
 $$;
 
--- 9. Maintenance Toggle RPC (Owner)
+-- 10. Maintenance Toggle RPC (Owner)
 create or replace function public.set_slot_maintenance(
   p_lot_id text,
   p_slot_code text,
@@ -373,7 +419,7 @@ begin
 end;
 $$;
 
--- 10. Create New Lot RPC (Owner)
+-- 11. Create, Update & Delete Lot RPCs (Owner)
 create or replace function public.create_lot(
   p_name text,
   p_slot_count integer,
@@ -422,20 +468,79 @@ begin
 end;
 $$;
 
--- 11. Grant execute to browser clients
-grant execute on function public.reset_demo() to anon, authenticated;
-grant execute on function public.book_slot(text, text, text, integer, text, text) to anon, authenticated;
+create or replace function public.update_lot(
+  p_lot_id text,
+  p_name text,
+  p_rate integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_updated integer;
+begin
+  if trim(coalesce(p_name, '')) = '' then
+    raise exception 'Lot name is required.';
+  end if;
+  if p_rate is null or p_rate < 10 or p_rate > 1000 then
+    raise exception 'Hourly rate must be between 10 and 1000.';
+  end if;
+
+  update public.lots
+  set name = left(trim(p_name), 60),
+      rate = p_rate
+  where id = p_lot_id;
+
+  get diagnostics v_updated = row_count;
+  if v_updated = 0 then
+    raise exception 'Parking lot not found.';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_lot(
+  p_lot_id text
+)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_lot_count integer;
+  v_busy_count integer;
+  v_next_lot text;
+begin
+  select count(*) into v_lot_count from public.lots;
+  if v_lot_count <= 1 then
+    raise exception 'Cannot delete the only remaining parking lot.';
+  end if;
+
+  select count(*) into v_busy_count
+  from public.slots
+  where lot_id = p_lot_id and status in ('reserved', 'occupied');
+
+  if v_busy_count > 0 then
+    raise exception 'Cannot delete lot while % slot(s) are reserved or occupied.', v_busy_count;
+  end if;
+
+  delete from public.lots where id = p_lot_id;
+
+  select id into v_next_lot from public.lots order by created_at asc limit 1;
+  update public.app_meta set active_lot_id = v_next_lot where key = 'singleton';
+  return v_next_lot;
+end;
+$$;
+
+-- 12. Grant execute to server proxy
+grant execute on function public.book_slot(text, text, text, integer, text, text, text, text) to anon, authenticated;
+grant execute on function public.find_booking(text) to anon, authenticated;
 grant execute on function public.checkin_slot(text, text, text, boolean, text) to anon, authenticated;
 grant execute on function public.cancel_booking(text, text, text, boolean) to anon, authenticated;
 grant execute on function public.checkout_slot(text, text, text, boolean, text) to anon, authenticated;
 grant execute on function public.set_slot_maintenance(text, text, text) to anon, authenticated;
 grant execute on function public.create_lot(text, integer, integer) to anon, authenticated;
-
--- 12. Seed initial data if empty
-do $$
-begin
-  if not exists (select 1 from public.lots) then
-    perform public.reset_demo();
-  end if;
-end $$;
-
+grant execute on function public.update_lot(text, text, integer) to anon, authenticated;
+grant execute on function public.delete_lot(text) to anon, authenticated;

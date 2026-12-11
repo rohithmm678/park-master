@@ -5,7 +5,6 @@ function getEnvConfig() {
   let url = process.env.SUPABASE_URL || '';
   let key = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY || '';
 
-  // Local fallback for .env if not injected by Vercel
   if (!url || !key) {
     const envPath = path.join(__dirname, '..', '.env');
     if (fs.existsSync(envPath)) {
@@ -55,17 +54,19 @@ async function sbFetch(cfg, pathWithQuery, options = {}) {
   }
   if (!res.ok) {
     const msg = data?.message || data?.error || `Supabase error (${res.status})`;
+    const lower = msg.toLowerCase();
     const err = new Error(msg);
-    err.status = msg.toLowerCase().includes('just taken') || msg.toLowerCase().includes('longer') ? 409 : res.status;
+    err.status = lower.includes('just taken') || lower.includes('longer') ? 409 : (lower.includes('no active') ? 404 : res.status);
     throw err;
   }
   return data;
 }
 
-async function fetchDriverState(cfg) {
+// Privacy-preserving state for public drivers: only exposes slot availability status, never other drivers' PII
+async function fetchDriverState(cfg, passId = '') {
   const [lots, slots] = await Promise.all([
     sbFetch(cfg, 'lots?select=id,name,rate,created_at&order=created_at.asc'),
-    sbFetch(cfg, 'slots?select=id,lot_id,code,slot_order,status,vehicle,hours,check_in,pass_id&order=slot_order.asc')
+    sbFetch(cfg, 'slots?select=id,lot_id,code,slot_order,status&order=slot_order.asc')
   ]);
 
   const slotsByLot = new Map();
@@ -74,7 +75,7 @@ async function fetchDriverState(cfg) {
     slotsByLot.get(s.lot_id).push(s);
   }
 
-  return {
+  const state = {
     lots: (lots || []).map((l) => ({
       id: l.id,
       name: l.name,
@@ -82,6 +83,20 @@ async function fetchDriverState(cfg) {
       slots: slotsByLot.get(l.id) || []
     }))
   };
+
+  let myBooking = null;
+  if (passId) {
+    try {
+      myBooking = await sbFetch(cfg, 'rpc/find_booking', {
+        method: 'POST',
+        body: { p_query: passId }
+      });
+    } catch {
+      myBooking = null;
+    }
+  }
+
+  return { state, myBooking };
 }
 
 async function readBody(req) {
@@ -106,8 +121,10 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const state = await fetchDriverState(cfg);
-      return res.status(200).json({ state });
+      const reqUrl = new URL(req.url, 'http://localhost');
+      const passId = String(reqUrl.searchParams.get('passId') || '').trim();
+      const result = await fetchDriverState(cfg, passId);
+      return res.status(200).json(result);
     }
 
     if (req.method !== 'POST') {
@@ -118,6 +135,13 @@ module.exports = async function handler(req, res) {
     const action = body.action;
 
     if (action === 'book') {
+      const driverName = String(body.driverName || '').trim();
+      const driverPhone = String(body.driverPhone || '').trim();
+      if (!driverName) return res.status(400).json({ error: 'Driver name is required.' });
+      if (!driverPhone || driverPhone.replace(/\D/g, '').length < 7) {
+        return res.status(400).json({ error: 'Please enter a valid phone number.' });
+      }
+
       const pass = await sbFetch(cfg, 'rpc/book_slot', {
         method: 'POST',
         body: {
@@ -126,11 +150,22 @@ module.exports = async function handler(req, res) {
           p_vehicle: String(body.vehicle || ''),
           p_hours: parseInt(body.hours, 10),
           p_status: 'reserved',
-          p_time_label: String(body.timeLabel || '')
+          p_time_label: String(body.timeLabel || ''),
+          p_driver_name: driverName,
+          p_driver_phone: driverPhone
         }
       });
-      const state = await fetchDriverState(cfg);
+      const { state } = await fetchDriverState(cfg);
       return res.status(201).json({ state, pass });
+    }
+
+    if (action === 'lookup') {
+      const pass = await sbFetch(cfg, 'rpc/find_booking', {
+        method: 'POST',
+        body: { p_query: String(body.query || '') }
+      });
+      const { state } = await fetchDriverState(cfg);
+      return res.status(200).json({ state, pass });
     }
 
     if (action === 'checkin') {
@@ -144,8 +179,8 @@ module.exports = async function handler(req, res) {
           p_time_label: String(body.timeLabel || '')
         }
       });
-      const state = await fetchDriverState(cfg);
-      return res.status(200).json({ state });
+      const { state, myBooking } = await fetchDriverState(cfg, String(body.passId || ''));
+      return res.status(200).json({ state, myBooking });
     }
 
     if (action === 'cancel') {
@@ -158,7 +193,7 @@ module.exports = async function handler(req, res) {
           p_as_owner: false
         }
       });
-      const state = await fetchDriverState(cfg);
+      const { state } = await fetchDriverState(cfg);
       return res.status(200).json({ state });
     }
 
@@ -173,7 +208,7 @@ module.exports = async function handler(req, res) {
           p_time_label: String(body.timeLabel || '')
         }
       });
-      const state = await fetchDriverState(cfg);
+      const { state } = await fetchDriverState(cfg);
       return res.status(200).json({ state, amount });
     }
 
@@ -182,4 +217,3 @@ module.exports = async function handler(req, res) {
     return res.status(err.status || 400).json({ error: err.message || 'Request failed' });
   }
 };
-
