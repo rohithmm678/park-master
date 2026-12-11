@@ -1,0 +1,10 @@
+{
+  "name": "parkmaster",
+  "version": "1.0.0",
+  "description": "ParkMaster real-time multi-user parking booking and owner management web app",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
+

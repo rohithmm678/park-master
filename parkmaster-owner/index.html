@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkMaster — Smart Parking Owner App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./config.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Top Navbar -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-lg">
+          P
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">ParkMaster Owner</h1>
+          <p class="text-xs text-slate-400">Live Lot & Slot Management</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span id="liveBadge"
+          class="text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full">
+          ● Connecting...
+        </span>
+        <a id="driverLink" href="#" target="_blank" rel="noopener noreferrer"
+          class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-2 rounded-lg transition">
+          Driver Site ↗
+        </a>
+        <select id="lotSelector" onchange="switchLot(this.value)"
+          class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500">
+        </select>
+        <button onclick="openNewLotModal()"
+          class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-3.5 py-2 rounded-lg transition">
+          + New Lot
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Toast -->
+    <div id="toastBanner"
+      class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between">
+      <span id="toastText"></span>
+      <button onclick="hideToast()" class="ml-3 opacity-70 hover:opacity-100">✕</button>
+    </div>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Available Slots</p>
+        <p id="statAvailable" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Occupied / Reserved</p>
+        <p id="statOccupied" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Occupancy Rate</p>
+        <p id="statRate" class="text-2xl font-bold text-sky-400 mt-1">0%</p>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400 uppercase tracking-wider">Total Revenue</p>
+        <p id="statRevenue" class="text-2xl font-bold text-white mt-1">₹0</p>
+      </div>
+    </section>
+
+    <!-- Main Workspace: Slot Grid + Active Bookings -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- Left 2 Columns: Interactive Slot Map -->
+      <section class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 id="currentLotTitle" class="text-base font-semibold">Parking Lot</h2>
+            <p id="currentLotMeta" class="text-xs text-slate-400">Rate: ₹0/hr</p>
+          </div>
+          <div class="flex flex-wrap gap-3 text-xs">
+            <span class="flex items-center gap-1.5"><span
+                class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Available</span>
+            <span class="flex items-center gap-1.5"><span
+                class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Reserved</span>
+            <span class="flex items-center gap-1.5"><span
+                class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Occupied</span>
+            <span class="flex items-center gap-1.5"><span
+                class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>Maintenance</span>
+          </div>
+        </div>
+
+        <div id="slotGrid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3"></div>
+      </section>
+
+      <!-- Right Column: Walk-In / Quick Booking & Logs -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-6">
+        <div>
+          <h2 class="text-base font-semibold mb-1">Quick Check-In / Booking</h2>
+          <p class="text-xs text-slate-400 mb-4">Assign a driver to an available slot</p>
+
+          <form onsubmit="handleQuickBooking(event)" class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Vehicle Number</label>
+              <input id="vehicleInput" type="text" required placeholder="e.g., KA-01-AB-1234"
+                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm uppercase focus:outline-none focus:border-emerald-500" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Slot</label>
+                <select id="bookingSlotSelect" required
+                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Status</label>
+                <select id="bookingTypeSelect"
+                  class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+                  <option value="occupied">Check-In Now</option>
+                  <option value="reserved">Reserve Ahead</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Planned Duration (Hours)</label>
+              <input id="durationInput" type="number" min="1" max="24" value="2" required
+                class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+            </div>
+
+            <button type="submit"
+              class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm py-2.5 rounded-lg transition">
+              Confirm & Assign Slot
+            </button>
+          </form>
+        </div>
+
+        <div class="border-t border-slate-800 pt-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Recent Transactions</h3>
+            <button onclick="resetDemoData()" class="text-xs text-rose-400 hover:underline">Reset Demo</button>
+          </div>
+          <div id="transactionList" class="space-y-2 max-h-48 overflow-y-auto text-xs"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Slot Action Modal -->
+  <div id="slotModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-30">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modalSlotTitle" class="text-lg font-bold">Slot A-01</h3>
+        <button onclick="closeSlotModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div id="modalSlotDetails" class="text-sm text-slate-300 space-y-1"></div>
+      <div id="modalActions" class="grid grid-cols-2 gap-2 pt-2"></div>
+    </div>
+  </div>
+
+  <!-- New Lot Modal -->
+  <div id="newLotModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-30">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Create New Parking Lot</h3>
+        <button onclick="closeNewLotModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <form onsubmit="createNewLot(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Lot Name</label>
+          <input id="newLotName" type="text" required placeholder="e.g., MG Road Plaza"
+            class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Total Slots</label>
+            <input id="newLotSlots" type="number" min="4" max="60" value="15" required
+              class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Hourly Rate (₹)</label>
+            <input id="newLotRate" type="number" min="10" max="1000" value="50" required
+              class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <button type="submit"
+          class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm py-2.5 rounded-lg">
+          Create Lot
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const SYNC_INTERVAL_MS = 2000;
+
+    let state = { activeLotId: 'lot-1', revenue: 0, transactions: [], lots: [] };
+    let selectedLotId = null;
+    let openModalSlotCode = null;
+    let isRefreshing = false;
+    let toastTimer = null;
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatNow() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastText');
+      const styles = {
+        info: 'bg-sky-500/10 border-sky-500/30 text-sky-300',
+        success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
+        warning: 'bg-amber-500/10 border-amber-500/30 text-amber-300',
+        error: 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+      };
+      banner.className = `rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between ${styles[type] || styles.info}`;
+      text.textContent = message;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 4500);
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.add('hidden');
+    }
+
+    function setLiveStatus(statusText, connected) {
+      const badge = document.getElementById('liveBadge');
+      badge.textContent = statusText;
+      if (connected) {
+        badge.className = 'text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full';
+      } else {
+        badge.className = 'text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full';
+      }
+    }
+
+    function getActiveLot() {
+      if (!state.lots.length) return null;
+      return state.lots.find(l => l.id === selectedLotId)
+        || state.lots.find(l => l.id === state.activeLotId)
+        || state.lots[0];
+    }
+
+    function applyServerState(nextState) {
+      state = nextState || { activeLotId: 'lot-1', revenue: 0, transactions: [], lots: [] };
+      if (!selectedLotId || !state.lots.some(l => l.id === selectedLotId)) {
+        selectedLotId = state.activeLotId || state.lots[0]?.id || null;
+      }
+
+      render();
+
+      if (openModalSlotCode) {
+        const lot = getActiveLot();
+        const idx = lot?.slots.findIndex(s => s.code === openModalSlotCode) ?? -1;
+        if (idx >= 0) {
+          renderSlotModal(idx);
+        } else {
+          closeSlotModal();
+        }
+      }
+    }
+
+    async function refreshState() {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      try {
+        const res = await fetch('/api/parking', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Sync failed');
+        if (data.state) applyServerState(data.state);
+        setLiveStatus('● Live Sync', true);
+      } catch (err) {
+        setLiveStatus('● Reconnecting...', false);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
+    async function postAction(payload) {
+      const res = await fetch('/api/parking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.state) {
+        applyServerState(data.state);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Request failed');
+      }
+      return data;
+    }
+
+    function switchLot(lotId) {
+      selectedLotId = lotId;
+      closeSlotModal();
+      render();
+    }
+
+    function render() {
+      const lot = getActiveLot();
+      if (!lot) return;
+
+      const lotSelector = document.getElementById('lotSelector');
+      lotSelector.innerHTML = state.lots.map(l =>
+        `<option value="${escapeHtml(l.id)}" ${l.id === lot.id ? 'selected' : ''}>${escapeHtml(l.name)}</option>`
+      ).join('');
+
+      const available = lot.slots.filter(s => s.status === 'available').length;
+      const busy = lot.slots.filter(s => s.status === 'occupied' || s.status === 'reserved').length;
+      const operational = lot.slots.filter(s => s.status !== 'maintenance').length;
+      const rate = operational ? Math.round((busy / operational) * 100) : 0;
+
+      document.getElementById('statAvailable').textContent = available;
+      document.getElementById('statOccupied').textContent = busy;
+      document.getElementById('statRate').textContent = `${rate}%`;
+      document.getElementById('statRevenue').textContent = `₹${state.revenue}`;
+
+      document.getElementById('currentLotTitle').textContent = lot.name;
+      document.getElementById('currentLotMeta').textContent = `Rate: ₹${lot.rate}/hr • Total Capacity: ${lot.slots.length} slots`;
+
+      const statusStyles = {
+        available: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20',
+        reserved: 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20',
+        occupied: 'bg-rose-500/10 border-rose-500/40 text-rose-300 hover:bg-rose-500/20',
+        maintenance: 'bg-slate-800/70 border-slate-700 text-slate-400 hover:bg-slate-800'
+      };
+
+      document.getElementById('slotGrid').innerHTML = lot.slots.map((slot, idx) => `
+        <button onclick="openSlotModal(${idx})"
+          class="border rounded-xl p-3 text-left transition flex flex-col justify-between h-24 ${statusStyles[slot.status]}">
+          <div class="flex items-center justify-between w-full">
+            <span class="font-bold text-sm">${escapeHtml(slot.code)}</span>
+            <span class="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-black/30">${escapeHtml(slot.status)}</span>
+          </div>
+          <div class="text-xs truncate opacity-90">
+            ${slot.vehicle ? escapeHtml(slot.vehicle) : (slot.status === 'maintenance' ? 'Blocked' : 'Tap to manage')}
+          </div>
+        </button>
+      `).join('');
+
+      const availableSlots = lot.slots.filter(s => s.status === 'available');
+      const slotSelect = document.getElementById('bookingSlotSelect');
+      slotSelect.innerHTML = availableSlots.length
+        ? availableSlots.map(s => `<option value="${escapeHtml(s.code)}">${escapeHtml(s.code)}</option>`).join('')
+        : `<option value="">No slots free</option>`;
+
+      document.getElementById('transactionList').innerHTML = state.transactions.slice(0, 8).map(tx => `
+        <div class="flex items-center justify-between bg-slate-800/60 px-3 py-2 rounded-lg">
+          <div>
+            <p class="font-medium text-slate-200">${escapeHtml(tx.vehicle)} <span class="text-slate-400">(${escapeHtml(tx.slot_code)})</span></p>
+            <p class="text-[11px] text-slate-400">${escapeHtml(tx.tx_time)}</p>
+          </div>
+          <span class="font-semibold text-emerald-400">+₹${tx.amount}</span>
+        </div>
+      `).join('');
+    }
+
+    async function handleQuickBooking(e) {
+      e.preventDefault();
+      const lot = getActiveLot();
+      const vehicle = document.getElementById('vehicleInput').value.trim().toUpperCase();
+      const slotCode = document.getElementById('bookingSlotSelect').value;
+      const status = document.getElementById('bookingTypeSelect').value;
+      const hours = parseInt(document.getElementById('durationInput').value, 10);
+
+      if (!slotCode) return showToast('No available slot selected.', 'warning');
+
+      try {
+        await postAction({
+          action: 'book',
+          lotId: lot.id,
+          slotCode,
+          vehicle,
+          hours,
+          status,
+          timeLabel: formatNow()
+        });
+        document.getElementById('vehicleInput').value = '';
+        showToast(`Slot ${slotCode} assigned to ${vehicle}.`, 'success');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openSlotModal(index) {
+      const lot = getActiveLot();
+      if (!lot || !lot.slots[index]) return;
+      openModalSlotCode = lot.slots[index].code;
+      renderSlotModal(index);
+      document.getElementById('slotModal').classList.remove('hidden');
+    }
+
+    function renderSlotModal(index) {
+      const lot = getActiveLot();
+      const slot = lot.slots[index];
+      document.getElementById('modalSlotTitle').textContent = `Slot ${slot.code} (${slot.status.toUpperCase()})`;
+
+      const fee = (slot.hours || 1) * lot.rate;
+      document.getElementById('modalSlotDetails').innerHTML = slot.vehicle
+        ? `<p><strong>Vehicle:</strong> ${escapeHtml(slot.vehicle)}</p>
+           <p><strong>Time:</strong> ${escapeHtml(slot.check_in)} (${slot.hours} hr)</p>
+           <p><strong>Estimated Bill:</strong> ₹${fee}</p>`
+        : `<p>Currently marked as <strong>${escapeHtml(slot.status)}</strong>.</p>`;
+
+      const actions = document.getElementById('modalActions');
+      actions.innerHTML = '';
+
+      if (slot.status === 'reserved') {
+        actions.innerHTML += `<button onclick="ownerCheckIn(${index})" class="bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-xs font-semibold">Check-In Driver</button>`;
+        actions.innerHTML += `<button onclick="clearSlot(${index}, false)" class="bg-rose-600 hover:bg-rose-500 py-2 rounded-lg text-xs font-semibold">Cancel Booking</button>`;
+      } else if (slot.status === 'occupied') {
+        actions.innerHTML += `<button onclick="clearSlot(${index}, true)" class="col-span-2 bg-emerald-600 hover:bg-emerald-500 py-2.5 rounded-lg text-xs font-semibold">Complete & Collect ₹${fee}</button>`;
+      } else if (slot.status === 'available') {
+        actions.innerHTML += `<button onclick="updateSlotStatus(${index}, 'maintenance')" class="col-span-2 bg-slate-700 hover:bg-slate-600 py-2 rounded-lg text-xs font-semibold">Set Maintenance</button>`;
+      } else if (slot.status === 'maintenance') {
+        actions.innerHTML += `<button onclick="updateSlotStatus(${index}, 'available')" class="col-span-2 bg-emerald-600 hover:bg-emerald-500 py-2 rounded-lg text-xs font-semibold">Mark Available</button>`;
+      }
+    }
+
+    function closeSlotModal() {
+      openModalSlotCode = null;
+      document.getElementById('slotModal').classList.add('hidden');
+    }
+
+    async function ownerCheckIn(index) {
+      const lot = getActiveLot();
+      const slot = lot.slots[index];
+      try {
+        await postAction({
+          action: 'checkin',
+          lotId: lot.id,
+          slotCode: slot.code,
+          timeLabel: formatNow()
+        });
+        closeSlotModal();
+        showToast(`Slot ${slot.code} checked in.`, 'success');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function updateSlotStatus(index, newStatus) {
+      const lot = getActiveLot();
+      const slot = lot.slots[index];
+      try {
+        await postAction({
+          action: 'maintenance',
+          lotId: lot.id,
+          slotCode: slot.code,
+          status: newStatus
+        });
+        closeSlotModal();
+        showToast(`Slot ${slot.code} marked ${newStatus}.`, 'info');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function clearSlot(index, collectPayment) {
+      const lot = getActiveLot();
+      const slot = lot.slots[index];
+      try {
+        if (collectPayment) {
+          const data = await postAction({
+            action: 'checkout',
+            lotId: lot.id,
+            slotCode: slot.code,
+            timeLabel: formatNow()
+          });
+          showToast(`Collected ₹${data.amount} from ${slot.code}.`, 'success');
+        } else {
+          await postAction({
+            action: 'cancel',
+            lotId: lot.id,
+            slotCode: slot.code
+          });
+          showToast(`Cancelled booking for ${slot.code}.`, 'info');
+        }
+        closeSlotModal();
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openNewLotModal() {
+      document.getElementById('newLotModal').classList.remove('hidden');
+    }
+
+    function closeNewLotModal() {
+      document.getElementById('newLotModal').classList.add('hidden');
+    }
+
+    async function createNewLot(e) {
+      e.preventDefault();
+      const name = document.getElementById('newLotName').value.trim();
+      const slots = parseInt(document.getElementById('newLotSlots').value, 10);
+      const rate = parseInt(document.getElementById('newLotRate').value, 10);
+
+      try {
+        const data = await postAction({
+          action: 'createLot',
+          name,
+          slots,
+          rate
+        });
+        selectedLotId = data.lotId;
+        document.getElementById('newLotName').value = '';
+        closeNewLotModal();
+        render();
+        showToast(`Created "${name}" (${slots} slots).`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function resetDemoData() {
+      try {
+        await postAction({ action: 'reset' });
+        selectedLotId = 'lot-1';
+        closeSlotModal();
+        render();
+        showToast('Demo data reset for all users.', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function initApp() {
+      const driverUrl = (window.PARKMASTER_CONFIG?.DRIVER_APP_URL || '').trim();
+      if (driverUrl) {
+        const driverLink = document.getElementById('driverLink');
+        driverLink.href = driverUrl;
+        driverLink.classList.remove('hidden');
+      }
+
+      refreshState();
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          refreshState();
+        }
+      }, SYNC_INTERVAL_MS);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshState();
+      });
+      window.addEventListener('focus', () => refreshState());
+    }
+
+    initApp();
+  </script>
+</body>
+
+</html>

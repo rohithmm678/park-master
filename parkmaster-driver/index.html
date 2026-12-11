@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkMaster — Driver Booking App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./config.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-12">
+
+  <!-- Header -->
+  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
+    <div class="max-w-3xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 font-bold text-lg">
+          P
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight">ParkMaster Driver</h1>
+          <p class="text-xs text-slate-400">Find & Reserve Parking Instantly</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <span id="liveBadge" class="text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full">
+          ● Connecting...
+        </span>
+        <a id="ownerLink" href="#" target="_blank" rel="noopener noreferrer"
+          class="hidden text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+          Owner Portal ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Live Sync Toast -->
+    <div id="toastBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between">
+      <span id="toastText"></span>
+      <button onclick="hideToast()" class="ml-3 opacity-70 hover:opacity-100">✕</button>
+    </div>
+
+    <!-- Active Pass Banner (Visible when driver has a booking) -->
+    <section id="activePassSection" class="hidden bg-gradient-to-br from-sky-900/50 to-slate-900 border border-sky-500/40 rounded-2xl p-5 space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <span id="passStatusBadge" class="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+            RESERVED
+          </span>
+          <h2 id="passLotName" class="text-lg font-bold mt-1">Central Tech Park Lot</h2>
+          <p id="passMeta" class="text-xs text-slate-300">Slot A-01 • Vehicle KA-01-AB-1234</p>
+        </div>
+        <div class="bg-white text-slate-950 font-mono font-bold text-xs px-3 py-2 rounded-lg text-center">
+          <div class="text-[10px] text-slate-500">PASS ID</div>
+          <div id="passCode">#PM-402</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 bg-slate-950/60 rounded-xl p-3 text-center text-xs">
+        <div>
+          <p class="text-slate-400">Slot</p>
+          <p id="passSlot" class="font-bold text-base text-sky-400">A-01</p>
+        </div>
+        <div>
+          <p class="text-slate-400">Duration</p>
+          <p id="passHours" class="font-bold text-base">2 hrs</p>
+        </div>
+        <div>
+          <p class="text-slate-400">Est. Total</p>
+          <p id="passAmount" class="font-bold text-base text-emerald-400">₹100</p>
+        </div>
+      </div>
+
+      <div id="passActions" class="flex gap-3"></div>
+    </section>
+
+    <!-- Step 1: Select Parking Lot -->
+    <section class="space-y-3">
+      <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">1. Choose Parking Location</h2>
+      <div id="lotCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- Step 2: Pick an Available Slot -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold">2. Select a Spot</h2>
+          <p id="selectedLotSubtitle" class="text-xs text-slate-400">Tap any green slot to select</p>
+        </div>
+        <div class="flex gap-3 text-xs">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Free</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Reserved</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Occupied</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>Maint.</span>
+        </div>
+      </div>
+
+      <div id="driverSlotGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5"></div>
+    </section>
+
+    <!-- Step 3: Confirm Booking -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h2 class="text-base font-semibold mb-3">3. Vehicle & Duration</h2>
+      <form onsubmit="confirmDriverBooking(event)" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Vehicle Registration Number</label>
+            <input id="driverVehicle" type="text" required placeholder="e.g., KA-01-HH-5522"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm uppercase focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Duration (Hours)</label>
+            <select id="driverHours" onchange="updatePricePreview()"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500">
+              <option value="1">1 Hour</option>
+              <option value="2" selected>2 Hours</option>
+              <option value="3">3 Hours</option>
+              <option value="4">4 Hours</option>
+              <option value="6">6 Hours</option>
+              <option value="12">12 Hours</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between bg-slate-800/70 px-4 py-3 rounded-xl">
+          <div>
+            <p class="text-xs text-slate-400">Selected Slot: <strong id="chosenSlotLabel" class="text-white">None</strong></p>
+            <p class="text-xs text-slate-400">Estimated Fare</p>
+          </div>
+          <p id="farePreview" class="text-xl font-bold text-emerald-400">₹0</p>
+        </div>
+
+        <button id="bookBtn" type="submit"
+          class="w-full bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm py-3 rounded-xl transition">
+          Reserve Parking Slot
+        </button>
+      </form>
+    </section>
+
+  </main>
+
+  <script>
+    const DRIVER_PASS_KEY = 'parkmaster_driver_pass_v4';
+    const SYNC_INTERVAL_MS = 2000;
+
+    let state = { lots: [] };
+    let selectedLotId = null;
+    let selectedSlotCode = null;
+    let activePass = JSON.parse(localStorage.getItem(DRIVER_PASS_KEY) || 'null');
+    let isSubmitting = false;
+    let isRefreshing = false;
+    let toastTimer = null;
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatNow() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function showToast(message, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastText');
+      const styles = {
+        info: 'bg-sky-500/10 border-sky-500/30 text-sky-300',
+        success: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
+        warning: 'bg-amber-500/10 border-amber-500/30 text-amber-300',
+        error: 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+      };
+      banner.className = `rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between ${styles[type] || styles.info}`;
+      text.textContent = message;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 5000);
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.add('hidden');
+    }
+
+    function setLiveStatus(statusText, connected) {
+      const badge = document.getElementById('liveBadge');
+      badge.textContent = statusText;
+      if (connected) {
+        badge.className = 'text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full';
+      } else {
+        badge.className = 'text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full';
+      }
+    }
+
+    function saveActivePass(pass) {
+      activePass = pass;
+      if (pass) {
+        localStorage.setItem(DRIVER_PASS_KEY, JSON.stringify(pass));
+      } else {
+        localStorage.removeItem(DRIVER_PASS_KEY);
+      }
+    }
+
+    function getSelectedLot() {
+      if (!state.lots.length) return null;
+      return state.lots.find(l => l.id === selectedLotId) || state.lots[0];
+    }
+
+    function syncActivePassWithState() {
+      if (!activePass) return;
+      const lot = state.lots.find(l => l.id === activePass.lotId);
+      const slot = lot?.slots.find(s => s.code === activePass.slotCode);
+      if (!slot || slot.status === 'available' || slot.pass_id !== activePass.passId) {
+        saveActivePass(null);
+      } else {
+        activePass.status = slot.status;
+        activePass.lotName = lot.name;
+        saveActivePass(activePass);
+      }
+    }
+
+    function applyServerState(nextState) {
+      state = nextState || { lots: [] };
+      if (!selectedLotId || !state.lots.some(l => l.id === selectedLotId)) {
+        selectedLotId = state.lots[0]?.id || null;
+      }
+
+      const currentLot = getSelectedLot();
+      if (selectedSlotCode && currentLot) {
+        const chosen = currentLot.slots.find(s => s.code === selectedSlotCode);
+        if (!chosen || chosen.status !== 'available') {
+          const lostCode = selectedSlotCode;
+          selectedSlotCode = null;
+          showToast(`Slot ${lostCode} was just taken by another user! Please choose another free slot.`, 'warning');
+        }
+      }
+
+      syncActivePassWithState();
+      render();
+    }
+
+    async function refreshState() {
+      if (isRefreshing) return;
+      isRefreshing = true;
+      try {
+        const res = await fetch('/api/parking', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Sync failed');
+        if (data.state) applyServerState(data.state);
+        setLiveStatus('● Live Sync', true);
+      } catch (err) {
+        setLiveStatus('● Reconnecting...', false);
+      } finally {
+        isRefreshing = false;
+      }
+    }
+
+    async function postAction(payload) {
+      const res = await fetch('/api/parking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.state) {
+        applyServerState(data.state);
+      }
+      if (!res.ok) {
+        throw new Error(data.error || 'Request failed');
+      }
+      return data;
+    }
+
+    function selectLot(lotId) {
+      selectedLotId = lotId;
+      selectedSlotCode = null;
+      render();
+    }
+
+    function selectSlot(code) {
+      selectedSlotCode = code;
+      render();
+    }
+
+    function updatePricePreview() {
+      const lot = getSelectedLot();
+      const hours = parseInt(document.getElementById('driverHours').value, 10);
+      document.getElementById('chosenSlotLabel').textContent = selectedSlotCode || 'None';
+      document.getElementById('farePreview').textContent = (selectedSlotCode && lot) ? `₹${hours * lot.rate}` : '₹0';
+    }
+
+    function render() {
+      const lot = getSelectedLot();
+      if (!lot) return;
+
+      const passSec = document.getElementById('activePassSection');
+      if (activePass) {
+        passSec.classList.remove('hidden');
+        document.getElementById('passLotName').textContent = activePass.lotName;
+        document.getElementById('passMeta').textContent = `Vehicle ${activePass.vehicle} • Booked at ${activePass.time}`;
+        document.getElementById('passCode').textContent = activePass.passId;
+        document.getElementById('passSlot').textContent = activePass.slotCode;
+        document.getElementById('passHours').textContent = `${activePass.hours} hr`;
+        document.getElementById('passAmount').textContent = `₹${activePass.amount}`;
+
+        const badge = document.getElementById('passStatusBadge');
+        const actions = document.getElementById('passActions');
+
+        if (activePass.status === 'reserved') {
+          badge.textContent = 'RESERVED — READY FOR CHECK-IN';
+          badge.className = 'text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300';
+          actions.innerHTML = `
+            <button onclick="driverCheckIn()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+              I've Arrived (Check In)
+            </button>
+            <button onclick="driverCancel()" class="px-4 bg-slate-800 hover:bg-rose-600/80 text-slate-200 text-xs font-semibold py-2.5 rounded-xl transition">
+              Cancel
+            </button>
+          `;
+        } else {
+          badge.textContent = 'PARKED — ACTIVE SESSION';
+          badge.className = 'text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+          actions.innerHTML = `
+            <button onclick="driverCheckOut()" class="w-full bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+              End Parking & Pay ₹${activePass.amount}
+            </button>
+          `;
+        }
+      } else {
+        passSec.classList.add('hidden');
+      }
+
+      document.getElementById('lotCards').innerHTML = state.lots.map(l => {
+        const freeCount = l.slots.filter(s => s.status === 'available').length;
+        const isSelected = l.id === lot.id;
+        return `
+          <button onclick="selectLot('${escapeHtml(l.id)}')"
+            class="text-left p-4 rounded-2xl border transition ${isSelected
+              ? 'bg-sky-500/10 border-sky-500'
+              : 'bg-slate-900 border-slate-800 hover:border-slate-700'}">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-sm">${escapeHtml(l.name)}</h3>
+              <span class="text-xs font-bold text-emerald-400">₹${l.rate}/hr</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">${freeCount} of ${l.slots.length} spots available</p>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('selectedLotSubtitle').textContent = `${lot.name} • ₹${lot.rate}/hr`;
+      document.getElementById('driverSlotGrid').innerHTML = lot.slots.map(slot => {
+        const isFree = slot.status === 'available';
+        const isChosen = slot.code === selectedSlotCode;
+        const isMine = activePass && activePass.lotId === lot.id && activePass.slotCode === slot.code;
+
+        let classes = 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed';
+        let label = slot.status === 'maintenance' ? 'Maint.' : (slot.status === 'reserved' ? 'Reserved' : 'Occupied');
+
+        if (isMine) {
+          classes = 'bg-sky-500/20 border-sky-400 text-sky-200 cursor-not-allowed';
+          label = 'Your Spot';
+        } else if (isFree && isChosen) {
+          classes = 'bg-sky-500 border-sky-400 text-white font-bold shadow-lg shadow-sky-500/20';
+          label = 'Selected';
+        } else if (isFree) {
+          classes = 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20';
+          label = 'Free';
+        } else if (slot.status === 'reserved') {
+          classes = 'bg-amber-500/10 border-amber-500/30 text-amber-400/80 cursor-not-allowed';
+        } else if (slot.status === 'occupied') {
+          classes = 'bg-rose-500/10 border-rose-500/30 text-rose-400/80 cursor-not-allowed';
+        }
+
+        return `
+          <button ${isFree ? `onclick="selectSlot('${escapeHtml(slot.code)}')"` : 'disabled'}
+            class="border rounded-xl py-3 px-2 text-center text-xs transition ${classes}">
+            <div class="font-bold">${escapeHtml(slot.code)}</div>
+            <div class="text-[10px] mt-0.5">${label}</div>
+          </button>
+        `;
+      }).join('');
+
+      updatePricePreview();
+    }
+
+    async function confirmDriverBooking(e) {
+      e.preventDefault();
+      if (isSubmitting) return;
+      if (activePass) return showToast('You already have an active booking.', 'warning');
+      if (!selectedSlotCode) return showToast('Please tap a green available slot first.', 'warning');
+
+      const lot = getSelectedLot();
+      const vehicle = document.getElementById('driverVehicle').value.trim().toUpperCase();
+      const hours = parseInt(document.getElementById('driverHours').value, 10);
+
+      isSubmitting = true;
+      const btn = document.getElementById('bookBtn');
+      btn.disabled = true;
+      btn.textContent = 'Reserving...';
+
+      try {
+        const chosenCode = selectedSlotCode;
+        selectedSlotCode = null;
+        const data = await postAction({
+          action: 'book',
+          lotId: lot.id,
+          slotCode: chosenCode,
+          vehicle,
+          hours,
+          timeLabel: formatNow()
+        });
+        saveActivePass(data.pass);
+        document.getElementById('driverVehicle').value = '';
+        render();
+        showToast(`Slot ${chosenCode} reserved! Pass ${data.pass.passId} is active.`, 'success');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      } finally {
+        isSubmitting = false;
+        btn.disabled = false;
+        btn.textContent = 'Reserve Parking Slot';
+      }
+    }
+
+    async function driverCheckIn() {
+      if (!activePass) return;
+      try {
+        await postAction({
+          action: 'checkin',
+          lotId: activePass.lotId,
+          slotCode: activePass.slotCode,
+          passId: activePass.passId,
+          timeLabel: formatNow()
+        });
+        showToast(`Checked in to slot ${activePass.slotCode}.`, 'success');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function driverCancel() {
+      if (!activePass) return;
+      try {
+        const code = activePass.slotCode;
+        await postAction({
+          action: 'cancel',
+          lotId: activePass.lotId,
+          slotCode: code,
+          passId: activePass.passId
+        });
+        saveActivePass(null);
+        render();
+        showToast(`Reservation for slot ${code} cancelled.`, 'info');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function driverCheckOut() {
+      if (!activePass) return;
+      try {
+        const amount = activePass.amount;
+        const code = activePass.slotCode;
+        await postAction({
+          action: 'checkout',
+          lotId: activePass.lotId,
+          slotCode: code,
+          passId: activePass.passId,
+          timeLabel: formatNow()
+        });
+        saveActivePass(null);
+        render();
+        showToast(`Payment of ₹${amount} complete. Slot ${code} is now free.`, 'success');
+      } catch (err) {
+        await refreshState();
+        showToast(err.message, 'error');
+      }
+    }
+
+    function initApp() {
+      const ownerUrl = (window.PARKMASTER_CONFIG?.OWNER_APP_URL || '').trim();
+      if (ownerUrl) {
+        const ownerLink = document.getElementById('ownerLink');
+        ownerLink.href = ownerUrl;
+        ownerLink.classList.remove('hidden');
+      }
+
+      refreshState();
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          refreshState();
+        }
+      }, SYNC_INTERVAL_MS);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshState();
+      });
+      window.addEventListener('focus', () => refreshState());
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
