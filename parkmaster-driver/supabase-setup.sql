@@ -1,5 +1,5 @@
 -- ============================================================
--- ParkMaster Production Supabase Setup & Migration
+-- ParkMaster Presentation & Production Supabase Setup
 -- Run this entire script once in Supabase -> SQL Editor -> Run
 -- Safe to run on an existing ParkMaster database or a fresh one.
 -- ============================================================
@@ -7,7 +7,7 @@
 -- 1. Tables
 create table if not exists public.app_meta (
   key text primary key,
-  revenue integer not null default 0,
+  revenue integer not null default 1850,
   active_lot_id text not null default 'lot-1'
 );
 
@@ -46,7 +46,7 @@ create table if not exists public.transactions (
   created_at timestamptz not null default now()
 );
 
--- Add new columns if upgrading from an earlier schema
+-- Ensure columns exist if upgrading from an older schema
 alter table public.slots add column if not exists driver_name text;
 alter table public.slots add column if not exists driver_phone text;
 alter table public.transactions add column if not exists driver_name text;
@@ -70,49 +70,80 @@ create policy "Public read slots" on public.slots for select to anon, authentica
 drop policy if exists "Public read transactions" on public.transactions;
 create policy "Public read transactions" on public.transactions for select to anon, authenticated using (true);
 
--- 3. Remove legacy demo seed rows & demo reset RPC
-delete from public.transactions where id in ('TX-101', 'TX-102');
-
-update public.slots
-set status = 'available',
-    vehicle = null,
-    driver_name = null,
-    driver_phone = null,
-    hours = 0,
-    check_in = null,
-    pass_id = null
-where pass_id in ('OWNER-SEED-1', 'OWNER-SEED-2')
-   or (id = 'lot-1::A-12' and status = 'maintenance' and vehicle is null);
-
-update public.app_meta
-set revenue = coalesce((select sum(amount) from public.transactions), 0)
-where key = 'singleton';
-
-drop function if exists public.reset_demo();
 drop function if exists public.book_slot(text, text, text, integer, text, text);
 
--- 4. Initialize clean default lot if database is empty
-do $$
+-- 3. Seed / Reset Realistic Sample Data RPC
+create or replace function public.reset_demo()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
   i integer;
   v_code text;
 begin
-  if not exists (select 1 from public.app_meta where key = 'singleton') then
-    insert into public.app_meta (key, revenue, active_lot_id)
-    values ('singleton', 0, 'lot-1');
-  end if;
+  delete from public.transactions where true;
+  delete from public.slots where true;
+  delete from public.lots where true;
+  delete from public.app_meta where true;
 
-  if not exists (select 1 from public.lots) then
-    insert into public.lots (id, name, rate)
-    values ('lot-1', 'Central Tech Park Lot', 50);
+  insert into public.app_meta (key, revenue, active_lot_id)
+  values ('singleton', 1850, 'lot-1');
 
-    for i in 1..15 loop
-      v_code := 'A-' || lpad(i::text, 2, '0');
+  -- Lot 1: Central Tech Park Lot (15 slots, ₹50/hr)
+  insert into public.lots (id, name, rate, created_at)
+  values ('lot-1', 'Central Tech Park Lot', 50, now() - interval '2 minutes');
+
+  for i in 1..15 loop
+    v_code := 'A-' || lpad(i::text, 2, '0');
+    if i = 2 then
+      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, driver_name, driver_phone, hours, check_in, pass_id)
+      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'occupied', 'KA-03-HB-7741', 'Aarav Sharma', '9845011223', 2, '07:30 PM', '#PM-4821');
+    elsif i = 5 then
+      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, driver_name, driver_phone, hours, check_in, pass_id)
+      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'reserved', 'KA-51-MN-3310', 'Priya Nair', '9900123456', 3, '09:15 PM', '#PM-7315');
+    elsif i = 8 then
+      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, driver_name, driver_phone, hours, check_in, pass_id)
+      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'occupied', 'KA-01-MG-2048', 'Karthik Rao', '9741238901', 4, '06:45 PM', '#PM-3190');
+    elsif i = 12 then
+      insert into public.slots (id, lot_id, code, slot_order, status)
+      values ('lot-1::' || v_code, 'lot-1', v_code, i, 'maintenance');
+    else
       insert into public.slots (id, lot_id, code, slot_order, status)
       values ('lot-1::' || v_code, 'lot-1', v_code, i, 'available');
-    end loop;
-  end if;
-end $$;
+    end if;
+  end loop;
+
+  -- Lot 2: Campus Main Gate Plaza (12 slots, ₹30/hr)
+  insert into public.lots (id, name, rate, created_at)
+  values ('lot-2', 'Campus Main Gate Plaza', 30, now() - interval '1 minute');
+
+  for i in 1..12 loop
+    v_code := 'B-' || lpad(i::text, 2, '0');
+    if i = 1 then
+      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, driver_name, driver_phone, hours, check_in, pass_id)
+      values ('lot-2::' || v_code, 'lot-2', v_code, i, 'occupied', 'KA-05-DK-8890', 'Sneha Patel', '9886543210', 3, '08:00 PM', '#PM-6402');
+    elsif i = 4 then
+      insert into public.slots (id, lot_id, code, slot_order, status, vehicle, driver_name, driver_phone, hours, check_in, pass_id)
+      values ('lot-2::' || v_code, 'lot-2', v_code, i, 'reserved', 'KA-04-TR-5519', 'Vikram Verma', '9611223344', 2, '09:30 PM', '#PM-8294');
+    else
+      insert into public.slots (id, lot_id, code, slot_order, status)
+      values ('lot-2::' || v_code, 'lot-2', v_code, i, 'available');
+    end if;
+  end loop;
+
+  insert into public.transactions (id, lot_id, vehicle, driver_name, driver_phone, slot_code, amount, tx_time, created_at)
+  values
+    ('TX-104', 'lot-1', 'KA-01-EQ-9012', 'Rohan Mehta', '9845123456', 'A-07', 200, '05:45 PM', now() - interval '10 minutes'),
+    ('TX-103', 'lot-2', 'KA-02-AB-1190', 'Divya Menon', '9980112233', 'B-03', 120, '04:20 PM', now() - interval '25 minutes'),
+    ('TX-102', 'lot-1', 'KA-05-MJ-4821', 'Ananya Iyer', '9739001122', 'A-03', 150, '02:15 PM', now() - interval '45 minutes'),
+    ('TX-101', 'lot-1', 'KA-03-ZN-4410', 'Siddharth K', '9880998877', 'A-09', 100, '11:30 AM', now() - interval '90 minutes');
+end;
+$$;
+
+-- 4. Seed realistic demo data right now
+select public.reset_demo();
 
 -- 5. Atomic Book Slot RPC
 create or replace function public.book_slot(
@@ -535,6 +566,7 @@ end;
 $$;
 
 -- 12. Grant execute to server proxy
+grant execute on function public.reset_demo() to anon, authenticated;
 grant execute on function public.book_slot(text, text, text, integer, text, text, text, text) to anon, authenticated;
 grant execute on function public.find_booking(text) to anon, authenticated;
 grant execute on function public.checkin_slot(text, text, text, boolean, text) to anon, authenticated;

@@ -333,6 +333,12 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ state, nextLotId });
       }
 
+      if (action === 'reset') {
+        await sbFetch(cfg, 'rpc/reset_demo', { method: 'POST', body: {} });
+        const state = await fetchOwnerState(cfg);
+        return res.status(200).json({ state });
+      }
+
       return res.status(400).json({ error: 'Unknown action.' });
     }
 

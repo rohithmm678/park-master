@@ -3,147 +3,192 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ParkMaster — Driver Booking</title>
+  <title>ParkMaster — Smart Driver Booking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="./config.js"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; }
+    body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen pb-12">
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-14 bg-[radial-gradient(ellipse_at_top,_rgba(14,165,233,0.14),_transparent_55%)]">
 
-  <!-- Header -->
-  <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-20">
-    <div class="max-w-3xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+  <!-- Top Navigation -->
+  <header class="bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 sticky top-0 z-20">
+    <div class="max-w-4xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-500/40 flex items-center justify-center text-sky-400 font-bold text-lg">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-400 shadow-lg shadow-sky-500/25 flex items-center justify-center text-slate-950 font-extrabold text-lg">
           P
         </div>
         <div>
-          <h1 class="text-lg font-bold tracking-tight">ParkMaster</h1>
-          <p class="text-xs text-slate-400">Live Parking Slot Reservation</p>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">ParkMaster</h1>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">Driver</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Real-Time Smart Parking Reservation</p>
         </div>
       </div>
+
       <div class="flex items-center gap-2.5">
-        <span id="liveBadge" class="text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full">
-          ● Connecting...
+        <span id="liveBadge" class="inline-flex items-center gap-1.5 text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-medium">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          Connecting...
         </span>
         <button onclick="toggleLookupBar()"
-          class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3 py-1.5 rounded-lg transition">
+          class="text-xs bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 px-3.5 py-1.5 rounded-xl font-medium transition">
           Find My Pass
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-3xl mx-auto px-4 py-6 space-y-6">
+  <main class="max-w-4xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Step Progress Strip -->
+    <div class="grid grid-cols-3 gap-2 bg-slate-900/70 border border-slate-800/80 rounded-2xl p-2 text-center text-xs">
+      <div id="stepPill1" class="rounded-xl py-2 px-2 font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+        1. Choose Lot
+      </div>
+      <div id="stepPill2" class="rounded-xl py-2 px-2 font-medium text-slate-400">
+        2. Pick Spot
+      </div>
+      <div id="stepPill3" class="rounded-xl py-2 px-2 font-medium text-slate-400">
+        3. Get Pass
+      </div>
+    </div>
 
     <!-- Find Existing Booking Bar -->
-    <section id="lookupSection" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+    <section id="lookupSection" class="hidden bg-slate-900/90 backdrop-blur border border-sky-500/30 rounded-2xl p-4 space-y-3 shadow-xl shadow-black/30">
       <div class="flex items-center justify-between">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Retrieve Active Booking</h2>
-        <button onclick="toggleLookupBar()" class="text-xs text-slate-400 hover:text-white">✕</button>
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-sky-300">Retrieve Active Booking</h2>
+          <p class="text-[11px] text-slate-400">Try Pass ID (e.g. #PM-7315) or Vehicle Number (e.g. KA-51-MN-3310)</p>
+        </div>
+        <button onclick="toggleLookupBar()" class="text-xs text-slate-400 hover:text-white px-2 py-1">✕</button>
       </div>
       <form onsubmit="lookupBooking(event)" class="flex flex-col sm:flex-row gap-2.5">
-        <input id="lookupQuery" type="text" required placeholder="Enter Pass ID (e.g. #PM-4821) or Vehicle Number"
-          class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2 text-sm uppercase focus:outline-none focus:border-sky-500" />
+        <input id="lookupQuery" type="text" required placeholder="Enter Pass ID or Vehicle Number"
+          class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm uppercase focus:outline-none focus:border-sky-500" />
         <button type="submit"
-          class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition">
+          class="bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold px-5 py-2.5 rounded-xl transition">
           Find Pass
         </button>
       </form>
     </section>
 
-    <!-- Live Sync Toast -->
-    <div id="toastBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between">
+    <!-- Live Toast -->
+    <div id="toastBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between shadow-lg">
       <span id="toastText"></span>
       <button onclick="hideToast()" class="ml-3 opacity-70 hover:opacity-100">✕</button>
     </div>
 
-    <!-- Active Pass Banner (Visible when driver has a booking) -->
-    <section id="activePassSection" class="hidden bg-gradient-to-br from-sky-900/50 to-slate-900 border border-sky-500/40 rounded-2xl p-5 space-y-4">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <span id="passStatusBadge" class="text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
-            RESERVED
-          </span>
-          <h2 id="passLotName" class="text-lg font-bold mt-1">Parking Lot</h2>
-          <p id="passMeta" class="text-xs text-slate-300"></p>
-          <p id="passDriverMeta" class="text-xs text-slate-400 mt-0.5"></p>
+    <!-- Digital Parking Pass (Ticket Style) -->
+    <section id="activePassSection" class="hidden relative overflow-hidden bg-gradient-to-br from-sky-950/90 via-slate-900 to-slate-950 border border-sky-400/40 rounded-3xl shadow-2xl shadow-sky-950/40">
+      <div class="p-5 sm:p-6 space-y-5">
+        <div class="flex items-start justify-between gap-4">
+          <div class="space-y-1">
+            <span id="passStatusBadge" class="inline-block text-[10px] uppercase font-bold tracking-widest px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              RESERVED
+            </span>
+            <h2 id="passLotName" class="text-xl font-extrabold text-white pt-1">Parking Lot</h2>
+            <p id="passMeta" class="text-xs text-slate-300"></p>
+            <p id="passDriverMeta" class="text-xs text-slate-400"></p>
+          </div>
+          <button type="button" onclick="copyPassId()" title="Copy Pass ID"
+            class="bg-white hover:bg-sky-50 text-slate-950 font-mono-code font-bold px-3.5 py-2.5 rounded-2xl text-center shrink-0 shadow-lg transition active:scale-95">
+            <div class="text-[9px] tracking-widest text-slate-500 uppercase">Digital Pass</div>
+            <div id="passCode" class="text-sm mt-0.5">#PM-0000</div>
+            <div class="text-[9px] text-sky-600 font-sans font-semibold mt-0.5">Tap to copy</div>
+          </button>
         </div>
-        <div class="bg-white text-slate-950 font-mono font-bold text-xs px-3 py-2 rounded-lg text-center shrink-0">
-          <div class="text-[10px] text-slate-500">PASS ID</div>
-          <div id="passCode">#PM-0000</div>
-        </div>
-      </div>
 
-      <div class="grid grid-cols-3 gap-2 bg-slate-950/60 rounded-xl p-3 text-center text-xs">
-        <div>
-          <p class="text-slate-400">Slot</p>
-          <p id="passSlot" class="font-bold text-base text-sky-400">-</p>
+        <div class="border-t border-dashed border-slate-700/80 pt-4 grid grid-cols-3 gap-3 text-center">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+            <p class="text-[11px] text-slate-400">Bay / Slot</p>
+            <p id="passSlot" class="font-mono-code font-bold text-lg text-sky-400 mt-0.5">-</p>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+            <p class="text-[11px] text-slate-400">Duration</p>
+            <p id="passHours" class="font-bold text-lg text-white mt-0.5">-</p>
+          </div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+            <p class="text-[11px] text-slate-400">Counter Due</p>
+            <p id="passAmount" class="font-bold text-lg text-emerald-400 mt-0.5">₹0</p>
+          </div>
         </div>
-        <div>
-          <p class="text-slate-400">Duration</p>
-          <p id="passHours" class="font-bold text-base">-</p>
-        </div>
-        <div>
-          <p class="text-slate-400">Counter Due</p>
-          <p id="passAmount" class="font-bold text-base text-emerald-400">₹0</p>
-        </div>
-      </div>
 
-      <div id="passActions" class="flex flex-wrap gap-3"></div>
+        <div id="passActions" class="flex flex-wrap gap-3"></div>
+      </div>
     </section>
 
-    <!-- Step 1: Select Parking Lot -->
+    <!-- Step 1: Select Parking Location -->
     <section class="space-y-3">
-      <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400">1. Choose Parking Location</h2>
-      <div id="lotCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400">1. Choose Parking Location</h2>
+        <span id="totalOpenSummary" class="text-xs text-emerald-400 font-semibold"></span>
+      </div>
+      <div id="lotCards" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
     </section>
 
-    <!-- Step 2: Pick an Available Slot -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <!-- Step 2: Interactive Parking Bay Map -->
+    <section class="bg-slate-900/85 border border-slate-800/90 rounded-3xl p-5 sm:p-6 space-y-5 shadow-xl shadow-black/20">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-base font-semibold">2. Select a Spot</h2>
-          <p id="selectedLotSubtitle" class="text-xs text-slate-400">Tap any green slot to select</p>
+          <h2 class="text-base font-bold text-white">2. Live Parking Bay Map</h2>
+          <p id="selectedLotSubtitle" class="text-xs text-slate-400 mt-0.5">Tap any green slot to select</p>
         </div>
-        <div class="flex gap-3 text-xs">
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Free</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Reserved</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Occupied</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>Maint.</span>
+        <div class="flex flex-wrap gap-3 text-[11px] text-slate-300">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Free</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Reserved</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Occupied</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>Maint.</span>
         </div>
       </div>
 
-      <div id="driverSlotGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5"></div>
+      <div class="bg-slate-950/70 border border-slate-800/80 rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-slate-500 px-1">
+          <span>↑ Entry Gate</span>
+          <span>Live Synced Floor</span>
+          <span>Exit Gate ↓</span>
+        </div>
+        <div id="driverSlotGrid" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5"></div>
+      </div>
     </section>
 
-    <!-- Step 3: Confirm Booking -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-      <h2 class="text-base font-semibold mb-1">3. Driver & Vehicle Details</h2>
-      <p class="text-xs text-slate-400 mb-4">Pay directly at the parking counter on exit</p>
+    <!-- Step 3: Driver & Vehicle Details -->
+    <section class="bg-slate-900/85 border border-slate-800/90 rounded-3xl p-5 sm:p-6 shadow-xl shadow-black/20">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-bold text-white">3. Driver & Vehicle Details</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Reserve instantly — pay at counter on exit</p>
+        </div>
+        <span class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">Pay at Counter</span>
+      </div>
+
       <form onsubmit="confirmDriverBooking(event)" class="space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Driver Full Name</label>
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Driver Full Name</label>
             <input id="driverName" type="text" required placeholder="e.g., Rohith M"
-              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500" />
+              class="w-full bg-slate-950/80 border border-slate-700/90 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500 transition" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Mobile Number</label>
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Mobile Number</label>
             <input id="driverPhone" type="tel" required placeholder="e.g., 9876543210"
-              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500" />
+              class="w-full bg-slate-950/80 border border-slate-700/90 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500 transition" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Vehicle Registration Number</label>
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Vehicle Registration Number</label>
             <input id="driverVehicle" type="text" required placeholder="e.g., KA-01-HH-5522"
-              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm uppercase focus:outline-none focus:border-sky-500" />
+              class="w-full bg-slate-950/80 border border-slate-700/90 rounded-xl px-3.5 py-2.5 text-sm uppercase font-mono-code focus:outline-none focus:border-sky-500 transition" />
           </div>
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Duration (Hours)</label>
+            <label class="block text-xs font-medium text-slate-400 mb-1.5">Planned Duration</label>
             <select id="driverHours" onchange="updatePricePreview()"
-              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500">
+              class="w-full bg-slate-950/80 border border-slate-700/90 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-sky-500 transition">
               <option value="1">1 Hour</option>
               <option value="2" selected>2 Hours</option>
               <option value="3">3 Hours</option>
@@ -154,17 +199,17 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-between bg-slate-800/70 px-4 py-3 rounded-xl">
+        <div class="flex items-center justify-between bg-slate-950/80 border border-slate-800 px-4 py-3.5 rounded-2xl">
           <div>
-            <p class="text-xs text-slate-400">Selected Slot: <strong id="chosenSlotLabel" class="text-white">None</strong></p>
-            <p class="text-xs text-slate-400">Pay at Counter</p>
+            <p class="text-xs text-slate-400">Selected Slot: <strong id="chosenSlotLabel" class="font-mono-code text-sky-400">None</strong></p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Estimated counter bill</p>
           </div>
-          <p id="farePreview" class="text-xl font-bold text-emerald-400">₹0</p>
+          <p id="farePreview" class="text-2xl font-extrabold text-emerald-400">₹0</p>
         </div>
 
         <button id="bookBtn" type="submit"
-          class="w-full bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm py-3 rounded-xl transition">
-          Reserve Parking Slot
+          class="w-full bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-bold text-sm py-3.5 rounded-2xl shadow-lg shadow-sky-500/20 transition">
+          Confirm & Reserve Parking Slot
         </button>
       </form>
     </section>
@@ -204,6 +249,13 @@
       }
     }
 
+    function copyPassId() {
+      if (!activePass?.passId) return;
+      navigator.clipboard?.writeText(activePass.passId).then(() => {
+        showToast(`Copied Pass ID ${activePass.passId} to clipboard.`, 'info');
+      }).catch(() => {});
+    }
+
     function showToast(message, type = 'info') {
       const banner = document.getElementById('toastBanner');
       const text = document.getElementById('toastText');
@@ -213,7 +265,7 @@
         warning: 'bg-amber-500/10 border-amber-500/30 text-amber-300',
         error: 'bg-rose-500/10 border-rose-500/30 text-rose-300'
       };
-      banner.className = `rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between ${styles[type] || styles.info}`;
+      banner.className = `rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between shadow-lg ${styles[type] || styles.info}`;
       text.textContent = message;
       banner.classList.remove('hidden');
       clearTimeout(toastTimer);
@@ -226,11 +278,12 @@
 
     function setLiveStatus(statusText, connected) {
       const badge = document.getElementById('liveBadge');
-      badge.textContent = statusText;
       if (connected) {
-        badge.className = 'text-xs bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>${escapeHtml(statusText)}`;
+        badge.className = 'inline-flex items-center gap-1.5 text-xs bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-full font-medium';
       } else {
-        badge.className = 'text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-2.5 py-1 rounded-full';
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>${escapeHtml(statusText)}`;
+        badge.className = 'inline-flex items-center gap-1.5 text-xs bg-amber-500/10 text-amber-300 border border-amber-500/30 px-3 py-1.5 rounded-full font-medium';
       }
     }
 
@@ -288,9 +341,9 @@
         if (data.state) {
           applyServerState(data.state, activePass?.passId ? (data.myBooking || null) : undefined);
         }
-        setLiveStatus('● Live Sync', true);
+        setLiveStatus('Live Sync', true);
       } catch {
-        setLiveStatus('● Reconnecting...', false);
+        setLiveStatus('Reconnecting...', false);
       } finally {
         isRefreshing = false;
       }
@@ -330,9 +383,37 @@
       document.getElementById('farePreview').textContent = (selectedSlotCode && lot) ? `₹${hours * lot.rate}` : '₹0';
     }
 
+    function updateStepIndicators() {
+      const p1 = document.getElementById('stepPill1');
+      const p2 = document.getElementById('stepPill2');
+      const p3 = document.getElementById('stepPill3');
+      const active = 'rounded-xl py-2 px-2 font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30';
+      const done = 'rounded-xl py-2 px-2 font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
+      const idle = 'rounded-xl py-2 px-2 font-medium text-slate-400';
+
+      if (activePass) {
+        p1.className = done;
+        p2.className = done;
+        p3.className = active;
+      } else if (selectedSlotCode) {
+        p1.className = done;
+        p2.className = done;
+        p3.className = active;
+      } else {
+        p1.className = done;
+        p2.className = active;
+        p3.className = idle;
+      }
+    }
+
     function render() {
       const lot = getSelectedLot();
       if (!lot) return;
+
+      updateStepIndicators();
+
+      const totalFree = state.lots.reduce((sum, l) => sum + l.slots.filter(s => s.status === 'available').length, 0);
+      document.getElementById('totalOpenSummary').textContent = `${totalFree} total spots free`;
 
       const passSec = document.getElementById('activePassSection');
       if (activePass) {
@@ -351,21 +432,21 @@
 
         if (activePass.status === 'reserved') {
           badge.textContent = 'RESERVED — READY FOR CHECK-IN';
-          badge.className = 'text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-300';
+          badge.className = 'inline-block text-[10px] uppercase font-bold tracking-widest px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
           actions.innerHTML = `
-            <button onclick="driverCheckIn()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2.5 rounded-xl transition">
+            <button onclick="driverCheckIn()" class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold py-3 rounded-2xl transition shadow-lg shadow-emerald-500/20">
               I've Arrived (Check In)
             </button>
-            <button onclick="driverCancel()" class="px-4 bg-slate-800 hover:bg-rose-600/80 text-slate-200 text-xs font-semibold py-2.5 rounded-xl transition">
+            <button onclick="driverCancel()" class="px-5 bg-slate-800 hover:bg-rose-600 text-slate-200 text-xs font-semibold py-3 rounded-2xl transition">
               Cancel
             </button>
           `;
         } else {
           badge.textContent = 'PARKED — PAY AT COUNTER ON EXIT';
-          badge.className = 'text-[11px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+          badge.className = 'inline-block text-[10px] uppercase font-bold tracking-widest px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
           actions.innerHTML = `
-            <button onclick="driverCheckOut()" class="flex-1 bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold py-2.5 rounded-xl transition">
-              Mark Paid at Counter (₹${activePass.amount}) & Exit
+            <button onclick="driverCheckOut()" class="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold py-3 rounded-2xl transition shadow-lg shadow-sky-500/20">
+              Pay ₹${activePass.amount} at Counter & Exit
             </button>
           `;
         }
@@ -375,17 +456,24 @@
 
       document.getElementById('lotCards').innerHTML = state.lots.map(l => {
         const freeCount = l.slots.filter(s => s.status === 'available').length;
+        const pctFree = l.slots.length ? Math.round((freeCount / l.slots.length) * 100) : 0;
         const isSelected = l.id === lot.id;
         return `
           <button onclick="selectLot('${escapeHtml(l.id)}')"
-            class="text-left p-4 rounded-2xl border transition ${isSelected
-              ? 'bg-sky-500/10 border-sky-500'
-              : 'bg-slate-900 border-slate-800 hover:border-slate-700'}">
-            <div class="flex items-center justify-between">
-              <h3 class="font-semibold text-sm">${escapeHtml(l.name)}</h3>
-              <span class="text-xs font-bold text-emerald-400">₹${l.rate}/hr</span>
+            class="text-left p-4 rounded-2xl border transition-all ${isSelected
+              ? 'bg-sky-500/10 border-sky-400 ring-1 ring-sky-400/50 shadow-lg shadow-sky-950/30'
+              : 'bg-slate-900/80 border-slate-800 hover:border-slate-700'}">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-bold text-sm text-white">${escapeHtml(l.name)}</h3>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">₹${l.rate}/hr</span>
             </div>
-            <p class="text-xs text-slate-400 mt-1">${freeCount} of ${l.slots.length} spots available</p>
+            <div class="mt-3 flex items-center justify-between text-xs text-slate-400">
+              <span><strong class="text-slate-200">${freeCount}</strong> of ${l.slots.length} free</span>
+              <span>${pctFree}% open</span>
+            </div>
+            <div class="mt-2 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all" style="width:${pctFree}%"></div>
+            </div>
           </button>
         `;
       }).join('');
@@ -396,29 +484,29 @@
         const isChosen = slot.code === selectedSlotCode;
         const isMine = activePass && activePass.lotId === lot.id && activePass.slotCode === slot.code;
 
-        let classes = 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed';
+        let classes = 'bg-slate-900/70 border-slate-800 text-slate-500 cursor-not-allowed';
         let label = slot.status === 'maintenance' ? 'Maint.' : (slot.status === 'reserved' ? 'Reserved' : 'Occupied');
 
         if (isMine) {
-          classes = 'bg-sky-500/20 border-sky-400 text-sky-200 cursor-not-allowed';
+          classes = 'bg-sky-500/20 border-sky-400 text-sky-200 ring-2 ring-sky-400/50 cursor-not-allowed';
           label = 'Your Spot';
         } else if (isFree && isChosen) {
-          classes = 'bg-sky-500 border-sky-400 text-white font-bold shadow-lg shadow-sky-500/20';
+          classes = 'bg-sky-500 border-sky-300 text-slate-950 font-bold shadow-lg shadow-sky-500/30 ring-2 ring-sky-300 scale-[1.03]';
           label = 'Selected';
         } else if (isFree) {
-          classes = 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20';
+          classes = 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20 hover:border-emerald-400/60 hover:-translate-y-0.5';
           label = 'Free';
         } else if (slot.status === 'reserved') {
-          classes = 'bg-amber-500/10 border-amber-500/30 text-amber-400/80 cursor-not-allowed';
+          classes = 'bg-amber-500/10 border-amber-500/25 text-amber-300/80 cursor-not-allowed';
         } else if (slot.status === 'occupied') {
-          classes = 'bg-rose-500/10 border-rose-500/30 text-rose-400/80 cursor-not-allowed';
+          classes = 'bg-rose-500/10 border-rose-500/25 text-rose-300/80 cursor-not-allowed';
         }
 
         return `
           <button ${isFree ? `onclick="selectSlot('${escapeHtml(slot.code)}')"` : 'disabled'}
-            class="border rounded-xl py-3 px-2 text-center text-xs transition ${classes}">
-            <div class="font-bold">${escapeHtml(slot.code)}</div>
-            <div class="text-[10px] mt-0.5">${label}</div>
+            class="border rounded-2xl py-3 px-2 text-center text-xs transition-all ${classes}">
+            <div class="font-mono-code font-bold text-sm">${escapeHtml(slot.code)}</div>
+            <div class="text-[10px] mt-0.5 font-semibold">${label}</div>
           </button>
         `;
       }).join('');
@@ -436,7 +524,7 @@
         document.getElementById('lookupSection').classList.add('hidden');
         document.getElementById('lookupQuery').value = '';
         render();
-        showToast(`Loaded booking ${data.pass.passId} for slot ${data.pass.slotCode}.`, 'success');
+        showToast(`Loaded pass ${data.pass.passId} for slot ${data.pass.slotCode}.`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -475,14 +563,14 @@
         saveActivePass(data.pass);
         document.getElementById('driverVehicle').value = '';
         render();
-        showToast(`Slot ${chosenCode} reserved! Save your Pass ID: ${data.pass.passId}`, 'success');
+        showToast(`Slot ${chosenCode} reserved! Pass ID: ${data.pass.passId}`, 'success');
       } catch (err) {
         await refreshState();
         showToast(err.message, 'error');
       } finally {
         isSubmitting = false;
         btn.disabled = false;
-        btn.textContent = 'Reserve Parking Slot';
+        btn.textContent = 'Confirm & Reserve Parking Slot';
       }
     }
 
