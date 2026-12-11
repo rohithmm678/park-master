@@ -1,0 +1,5 @@
+.env
+.env.*
+supabase-setup.sql
+README.md
+
